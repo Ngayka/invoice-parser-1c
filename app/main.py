@@ -33,3 +33,7 @@ async def home(request: Request):
         name="invoice_parser_save.html",
         context={}
     )
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
