@@ -80,22 +80,50 @@
                     }
                 );
 
-                // Читаємо JSON, який повернув FastAPI.
-                const result = await response.json();
+                // Спочатку перевіряємо помилку.
+// Сервер може повернути JSON із detail або звичайний текст.
+if (!response.ok) {
+    let errorMessage = `Не вдалося обробити рахунок (HTTP ${response.status}).`;
 
-                // response.ok дорівнює true для статусів 200–299.
-                if (!response.ok) {
-                    throw new Error(
-                        result.detail || "Не вдалося обробити рахунок."
-                    );
-                }
+    const contentType = response.headers.get("Content-Type") || "";
 
-                // Показуємо повідомлення від FastAPI.
-                messageElement.textContent = result.message;
+    if (contentType.includes("application/json")) {
+        const result = await response.json();
 
-                // Очищаємо поле вибору файла.
-                // Після цього можна одразу вибрати наступний рахунок.
-                form.reset();
+        if (typeof result.detail === "string") {
+            errorMessage = result.detail;
+        }
+    }
+
+    throw new Error(errorMessage);
+}
+
+    // Отримуємо назву файла із заголовка сервера.
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    const filename = match
+        ? decodeURIComponent(match[1])
+        : "invoice.json";
+
+    // Читаємо відповідь як файл.
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+
+    // Створюємо тимчасове посилання й запускаємо завантаження.
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    // Звільняємо тимчасову адресу після початку завантаження.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+    messageElement.textContent =
+        "Завантаження JSON розпочато. Оберіть завантажений файл у 1С.";
+
+    form.reset();
 
             } catch (error) {
                 messageElement.textContent =
@@ -109,5 +137,5 @@
         });
     </script>
 
-</body>
+    </body>
 </html>

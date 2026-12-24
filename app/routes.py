@@ -1,5 +1,8 @@
 from fastapi import APIRouter, UploadFile, HTTPException
+import re
+from urllib.parse import quote
 
+from fastapi.responses import Response
 from app.schemas.invoice import InvoiceData
 from app.services.invoice_service import InvoiceService
 
@@ -22,15 +25,23 @@ async def parse_and_save(file: UploadFile):
     try:
         content = await file.read()
         invoice = invoice_service.parse_pdf(content)
-        path = invoice_service.save_json(invoice)
 
-        return {
-            "success": True,
-            "message": "Документ успішно збережено. Перейдіть до завантаження документа в 1С."
-        }
+        safe_number = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", invoice.number)
+        filename = f"{safe_number}_{invoice.date}.json"
+
+        return Response(
+            content=invoice.model_dump_json(indent=4).encode("utf-8"),
+            media_type="application/json",
+            headers={
+                "Content-Disposition": (
+                    "attachment; filename=\"invoice.json\"; "
+                    f"filename*=UTF-8''{quote(filename, safe='')}"
+                ),
+            },
+        )
 
     except Exception as error:
         raise HTTPException(
             status_code=500,
             detail=f"Не вдалося обробити рахунок: {error}",
-        )
+        ) from error
